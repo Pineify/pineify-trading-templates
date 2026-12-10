@@ -15,14 +15,14 @@ indicator(
 // Inputs
 // ============================================================================
 const string GRP_PIVOT = "Pivot & Zone Clustering"
-int   leftBars       = input.int(6, "Pivot Left Bars", minval = 2, maxval = 50, group = GRP_PIVOT)
-int   rightBars      = input.int(6, "Pivot Right Bars", minval = 2, maxval = 50, group = GRP_PIVOT)
-int   atrLen         = input.int(14, "ATR Length", minval = 5, maxval = 100, group = GRP_PIVOT)
-float zoneWidthAtr   = input.float(0.35, "Zone Half-Width (x ATR)", minval = 0.05, maxval = 2.0, step = 0.05, group = GRP_PIVOT)
-float mergeDistAtr   = input.float(0.75, "Merge Distance (x ATR)", minval = 0.1, maxval = 3.0, step = 0.05, group = GRP_PIVOT)
-int   maxZones       = input.int(10, "Max Active Zones", minval = 2, maxval = 30, group = GRP_PIVOT)
-int   minTouches     = input.int(1, "Min Touches to Display", minval = 1, maxval = 10, group = GRP_PIVOT)
-bool  flipPolarity   = input.bool(true, "Track Support/Resistance Role Flips", group = GRP_PIVOT)
+int   leftBars        = input.int(8, "Pivot Left Bars", minval = 2, maxval = 50, group = GRP_PIVOT)
+int   rightBars       = input.int(8, "Pivot Right Bars", minval = 2, maxval = 50, group = GRP_PIVOT)
+int   atrLen          = input.int(14, "ATR Length", minval = 5, maxval = 100, group = GRP_PIVOT)
+float zoneWidthAtr    = input.float(0.25, "Zone Half-Width (x ATR)", minval = 0.05, maxval = 2.0, step = 0.05, group = GRP_PIVOT)
+float mergeDistAtr    = input.float(1.5, "Merge Distance (x ATR)", minval = 0.2, maxval = 4.0, step = 0.1, group = GRP_PIVOT)
+int   maxZonesPerSide = input.int(3, "Max Zones Per Side (Sup / Res)", minval = 1, maxval = 10, group = GRP_PIVOT)
+int   minTouches      = input.int(1, "Min Touches to Display", minval = 1, maxval = 10, group = GRP_PIVOT)
+bool  flipPolarity    = input.bool(true, "Track Support/Resistance Role Flips", group = GRP_PIVOT)
 
 const string GRP_MTF = "Multi-Timeframe Sources (Non-Repainting)"
 bool   useChartTf    = input.bool(true, "Chart Timeframe Zones", group = GRP_MTF)
@@ -33,18 +33,18 @@ string htf2          = input.timeframe("240", "", inline = "htf2", group = GRP_M
 
 const string GRP_REF = "Session Reference Levels (Zero Manual Drawing Slots)"
 bool showPdhPdl      = input.bool(true, "Previous Day High / Low (PDH / PDL)", group = GRP_REF)
-bool showPwhPwl      = input.bool(true, "Previous Week High / Low (PWH / PWL)", group = GRP_REF)
+bool showPwhPwl      = input.bool(false, "Previous Week High / Low (PWH / PWL)", group = GRP_REF)
 
 const string GRP_VIS = "Display & HUD"
-int   extendBars     = input.int(25, "Extend Right (Bars)", minval = 5, maxval = 150, group = GRP_VIS)
+int   extendBars     = input.int(12, "Extend Right (Bars)", minval = 3, maxval = 100, group = GRP_VIS)
 bool  showLabels     = input.bool(true, "Show Zone Labels", group = GRP_VIS)
 bool  showHud        = input.bool(true, "Show Nearest-Level HUD Table", group = GRP_VIS)
-color supColor       = input.color(color.new(#089981, 82), "Support Zone Fill", group = GRP_VIS)
-color resColor       = input.color(color.new(#F23645, 82), "Resistance Zone Fill", group = GRP_VIS)
-color supBorder      = input.color(color.new(#089981, 25), "Support Border", group = GRP_VIS)
-color resBorder      = input.color(color.new(#F23645, 25), "Resistance Border", group = GRP_VIS)
-color pdhColor       = input.color(color.new(#2962FF, 20), "PDH / PDL Line", group = GRP_VIS)
-color pwhColor       = input.color(color.new(#FF9800, 20), "PWH / PWL Line", group = GRP_VIS)
+color supColor       = input.color(color.new(#089981, 84), "Support Zone Fill", group = GRP_VIS)
+color resColor       = input.color(color.new(#F23645, 84), "Resistance Zone Fill", group = GRP_VIS)
+color supBorder      = input.color(color.new(#089981, 20), "Support Border", group = GRP_VIS)
+color resBorder      = input.color(color.new(#F23645, 20), "Resistance Border", group = GRP_VIS)
+color pdhColor       = input.color(color.new(#2962FF, 15), "PDH / PDL Line", group = GRP_VIS)
+color pwhColor       = input.color(color.new(#FF9800, 15), "PWH / PWL Line", group = GRP_VIS)
 
 // ============================================================================
 // Data Structures
@@ -100,8 +100,9 @@ f_upsertZone(float level, float aVal, bool isRes, string tfTag, int originIdx) =
                 Zone z = zones.get(i)
                 float mid = (z.top + z.bot) * 0.5
                 if math.abs(level - mid) <= mergeTol
-                    z.top := math.max(z.top, level + halfW * 0.5)
-                    z.bot := math.min(z.bot, level - halfW * 0.5)
+                    float newMid = (mid * z.touches + level) / (z.touches + 1)
+                    z.top := newMid + halfW
+                    z.bot := newMid - halfW
                     z.touches += 1
                     z.lastTouchBar := bar_index
                     if not str.contains(z.tfTag, tfTag)
@@ -119,15 +120,16 @@ f_upsertZone(float level, float aVal, bool isRes, string tfTag, int originIdx) =
                  originBar = originIdx,
                  lastTouchBar = bar_index
              ))
-            while zones.size() > maxZones * 2
+            int cap = maxZonesPerSide * 8
+            while zones.size() > cap
                 zones.shift()
 
 // ============================================================================
 // Non-Repainting Pivot Ingestion (Chart TF + HTF1 + HTF2)
 // ============================================================================
-float chartAtr = ta.atr(atrLen)
-float chartPh  = ta.pivothigh(high, leftBars, rightBars)
-float chartPl  = ta.pivotlow(low, leftBars, rightBars)
+float chartAtr  = ta.atr(atrLen)
+float chartPh   = ta.pivothigh(high, leftBars, rightBars)
+float chartPl   = ta.pivotlow(low, leftBars, rightBars)
 string chartTag = f_formatTf(timeframe.period)
 
 if useChartTf
@@ -202,14 +204,14 @@ if totalZones > 0
 [pdh, pdl] = request.security(syminfo.tickerid, "D", [high[1], low[1]], barmerge.gaps_off, barmerge.lookahead_off)
 [pwh, pwl] = request.security(syminfo.tickerid, "W", [high[1], low[1]], barmerge.gaps_off, barmerge.lookahead_off)
 
-var line pdhLine = na
-var line pdlLine = na
-var line pwhLine = na
-var line pwlLine = na
-var label pdhLbl = na
-var label pdlLbl = na
-var label pwhLbl = na
-var label pwlLbl = na
+var line  pdhLine = na
+var line  pdlLine = na
+var line  pwhLine = na
+var line  pwlLine = na
+var label pdhLbl  = na
+var label pdlLbl  = na
+var label pwhLbl  = na
+var label pwlLbl  = na
 
 f_drawRefLine(line ln, label lb, bool enabled, float price, string textStr, color clr, string styleStr) =>
     line outLn = ln
@@ -229,91 +231,105 @@ f_drawRefLine(line ln, label lb, bool enabled, float price, string textStr, colo
                  xEnd,
                  price,
                  text = textStr + " " + str.tostring(price, format.mintick),
-                 style = label.style_label_left,
-                 color = color.new(clr, 85),
-                 textcolor = clr,
+                 style = label.style_label_right,
+                 color = color.new(clr, 78),
+                 textcolor = color.white,
                  size = size.tiny
              )
     [outLn, outLb]
 
-// ============================================================================
-// Rendering on Last Bar (Fast Execution, Clean Object Hygiene)
-// ============================================================================
-var table hud = table.new(position.top_right, 2, 5, bgcolor = color.new(#131722, 12), border_color = color.new(#363A45, 40), border_width = 1)
-
-if barstate.islast
-    // Clear previous render objects
-    while zoneBoxes.size() > 0
-        box.delete(zoneBoxes.pop())
-    while zoneLbls.size() > 0
-        label.delete(zoneLbls.pop())
-
-    // Select nearest qualified zones up to maxZones
-    array<int> keptIdx = array.new<int>()
-    array<float> keptDist = array.new<float>()
-
+f_drawSelectedSide(bool wantRes, float minGap) =>
+    array<int> candIdx = array.new<int>()
+    array<float> candDist = array.new<float>()
     int zCount = zones.size()
     if zCount > 0
         for i = 0 to zCount - 1
             Zone z = zones.get(i)
-            if z.touches >= minTouches
-                float mid = (z.top + z.bot) * 0.5
-                float dist = math.abs(close - mid)
-                keptIdx.push(i)
-                keptDist.push(dist)
+            float mid = (z.top + z.bot) * 0.5
+            bool sideOk = wantRes ? (z.isResistance and z.top >= close) : (not z.isResistance and z.bot <= close)
+            if sideOk and z.touches >= minTouches
+                candIdx.push(i)
+                candDist.push(math.abs(mid - close))
 
-    // Simple selection of closest maxZones entries
-    int kSize = keptIdx.size()
-    int drawn = 0
-    int supCount = 0
-    int resCount = 0
-    float nearestSup = na
-    float nearestRes = na
-    array<bool> used = array.new<bool>(kSize, false)
+    int cSize = candIdx.size()
+    array<bool> used = array.new<bool>(cSize, false)
+    array<float> drawnMids = array.new<float>()
+    int drawnSide = 0
+    float nearestEdge = na
 
-    while drawn < maxZones and drawn < kSize
+    while drawnSide < maxZonesPerSide
         int bestPos = -1
         float bestDist = 1e20
-        for j = 0 to kSize - 1
+        for j = 0 to cSize - 1
             if not used.get(j)
-                float d = keptDist.get(j)
+                float d = candDist.get(j)
                 if d < bestDist
                     bestDist := d
                     bestPos := j
         if bestPos == -1
             break
         used.set(bestPos, true)
-        Zone z = zones.get(keptIdx.get(bestPos))
-        int leftX = math.max(z.originBar, math.max(0, bar_index - 4000))
+
+        Zone z = zones.get(candIdx.get(bestPos))
+        float mid = (z.top + z.bot) * 0.5
+        bool tooClose = false
+        int dCount = drawnMids.size()
+        if dCount > 0
+            for k = 0 to dCount - 1
+                if math.abs(mid - drawnMids.get(k)) < minGap
+                    tooClose := true
+                    break
+        if tooClose
+            continue
+
+        drawnMids.push(mid)
+        int leftX = math.max(z.originBar, math.max(0, bar_index - 220))
         int rightX = bar_index + extendBars
-        color fillC = z.isResistance ? resColor : supColor
-        color bordC = z.isResistance ? resBorder : supBorder
+        color fillC = wantRes ? resColor : supColor
+        color bordC = wantRes ? resBorder : supBorder
         box b = box.new(leftX, z.top, rightX, z.bot, border_color = bordC, border_width = 1, bgcolor = fillC)
         zoneBoxes.push(b)
 
         if showLabels
-            string roleStr = z.isResistance ? (z.flipped ? "RES (Flip)" : "RES") : (z.flipped ? "SUP (Flip)" : "SUP")
+            string roleStr = wantRes ? (z.flipped ? "RES Flip" : "RES") : (z.flipped ? "SUP Flip" : "SUP")
             string lblTxt = roleStr + " · " + z.tfTag + " (" + str.tostring(z.touches) + "x)"
             label lb = label.new(
                  rightX,
-                 (z.top + z.bot) * 0.5,
+                 mid,
                  text = lblTxt,
-                 style = label.style_label_left,
-                 color = color.new(bordC, 82),
-                 textcolor = bordC,
+                 style = label.style_label_right,
+                 color = color.new(bordC, 72),
+                 textcolor = color.white,
                  size = size.tiny
              )
             zoneLbls.push(lb)
 
-        if z.isResistance
-            resCount += 1
-            if z.bot >= close and (na(nearestRes) or z.bot < nearestRes)
-                nearestRes := z.bot
-        else
-            supCount += 1
-            if z.top <= close and (na(nearestSup) or z.top > nearestSup)
-                nearestSup := z.top
-        drawn += 1
+        float edge = wantRes ? z.bot : z.top
+        if na(nearestEdge)
+            nearestEdge := edge
+        else if wantRes and edge < nearestEdge
+            nearestEdge := edge
+        else if not wantRes and edge > nearestEdge
+            nearestEdge := edge
+        drawnSide += 1
+
+    [drawnSide, nearestEdge]
+
+// ============================================================================
+// Rendering on Last Bar (Balanced Per-Side Selection & Object Hygiene)
+// ============================================================================
+var table hud = table.new(position.top_right, 2, 5, bgcolor = color.new(#131722, 12), border_color = color.new(#363A45, 40), border_width = 1)
+
+if barstate.islast
+    while zoneBoxes.size() > 0
+        box.delete(zoneBoxes.pop())
+    while zoneLbls.size() > 0
+        label.delete(zoneLbls.pop())
+
+    float minVisualGap = not na(chartAtr) and chartAtr > 0 ? chartAtr * 1.1 : close * 0.003
+    [resCount, nearestRes] = f_drawSelectedSide(true, minVisualGap)
+    [supCount, nearestSup] = f_drawSelectedSide(false, minVisualGap)
+    int drawn = resCount + supCount
 
     [l1, b1] = f_drawRefLine(pdhLine, pdhLbl, showPdhPdl, pdh, "PDH", pdhColor, line.style_dashed)
     pdhLine := l1
@@ -348,7 +364,7 @@ if barstate.islast
 // ============================================================================
 // Alerts
 // ============================================================================
-alertcondition(alertSupportTest,    title = "Support Zone Tested",       message = "{{ticker}} ({{interval}}) tested an MTF Support Zone at {{close}}")
-alertcondition(alertResistanceTest, title = "Resistance Zone Tested",    message = "{{ticker}} ({{interval}}) tested an MTF Resistance Zone at {{close}}")
-alertcondition(alertBullBreakout,   title = "Bullish Resistance Flip",   message = "{{ticker}} ({{interval}}) closed above MTF Resistance (polarity flip to Support) at {{close}}")
-alertcondition(alertBearBreakdown,  title = "Bearish Support Flip",      message = "{{ticker}} ({{interval}}) closed below MTF Support (polarity flip to Resistance) at {{close}}")
+alertcondition(alertSupportTest,    title = "Support Zone Tested",     message = "{{ticker}} ({{interval}}) tested an MTF Support Zone at {{close}}")
+alertcondition(alertResistanceTest, title = "Resistance Zone Tested",  message = "{{ticker}} ({{interval}}) tested an MTF Resistance Zone at {{close}}")
+alertcondition(alertBullBreakout,   title = "Bullish Resistance Flip", message = "{{ticker}} ({{interval}}) closed above MTF Resistance (polarity flip to Support) at {{close}}")
+alertcondition(alertBearBreakdown,  title = "Bearish Support Flip",    message = "{{ticker}} ({{interval}}) closed below MTF Support (polarity flip to Resistance) at {{close}}")
