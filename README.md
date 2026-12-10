@@ -10,7 +10,7 @@ Maintained by **[Pineify](https://pineify.app)** — visual Pine Script builder 
 
 | Platform | File | Type | Key Focus | Compiler Check |
 | :--- | :--- | :--- | :--- | :---: |
-| **Pine Script v6** | [`pine-script-v6/auto-mtf-support-resistance-zones.pine`](./pine-script-v6/auto-mtf-support-resistance-zones.pine) | Indicator | Auto multi-timeframe S/R zones, polarity flips, PDH/PDL & PWH/PWL — uses **0 manual drawing slots** | Pass (0 errors) |
+| **Pine Script v6** | [`pine-script-v6/auto-mtf-support-resistance-zones.pine`](./pine-script-v6/auto-mtf-support-resistance-zones.pine) ([TradingView](https://www.tradingview.com/script/f32tC1JZ-Auto-Multi-Timeframe-S-R-Zones-Pineify/)) | Indicator | Auto multi-timeframe S/R zones, polarity flips, PDH/PDL & PWH/PWL — uses **0 manual drawing slots** | Pass (0 errors) |
 | **Pine Script v6** | [`pine-script-v6/ema-rsi-atr-risk-strategy.pine`](./pine-script-v6/ema-rsi-atr-risk-strategy.pine) | Strategy | Confirmed-bar EMA + RSI entries, ATR stop/target brackets, % equity sizing, webhook JSON alert payload | Pass (0 errors) |
 | **Pine Script v6** | [`pine-script-v6/mtf-trend-volatility-screener.pine`](./pine-script-v6/mtf-trend-volatility-screener.pine) | Indicator | 6-symbol tuple-packed `request.security` screener table (Trend, RSI, ATR%, Volume ratio) | Pass (0 errors) |
 | **MQL5 (MT5)** | [`mql5/VWAPSessionBands.mq5`](./mql5/VWAPSessionBands.mq5) | Indicator | Intraday session-reset VWAP with ±1 SD and ±2 SD standard deviation bands | Pass (MetaEditor 5) |
