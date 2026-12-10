@@ -36,7 +36,7 @@ bool showPdhPdl      = input.bool(true, "Previous Day High / Low (PDH / PDL)", g
 bool showPwhPwl      = input.bool(false, "Previous Week High / Low (PWH / PWL)", group = GRP_REF)
 
 const string GRP_VIS = "Display & HUD"
-int   extendBars     = input.int(12, "Extend Right (Bars)", minval = 3, maxval = 100, group = GRP_VIS)
+int   extendBars     = input.int(8, "Extend Right (Bars)", minval = 2, maxval = 100, group = GRP_VIS)
 bool  showLabels     = input.bool(true, "Show Zone Labels", group = GRP_VIS)
 bool  showHud        = input.bool(true, "Show Nearest-Level HUD Table", group = GRP_VIS)
 color supColor       = input.color(color.new(#089981, 84), "Support Zone Fill", group = GRP_VIS)
@@ -346,9 +346,11 @@ if barstate.islast
 
     if showHud
         float resDistPct = not na(nearestRes) ? (nearestRes - close) / close * 100.0 : na
-        float supDistPct = not na(nearestSup) ? (close - nearestSup) / close * 100.0 : na
-        string resStr = not na(nearestRes) ? str.tostring(nearestRes, format.mintick) + " (+" + str.tostring(resDistPct, "#.##") + "%)" : "—"
-        string supStr = not na(nearestSup) ? str.tostring(nearestSup, format.mintick) + " (-" + str.tostring(supDistPct, "#.##") + "%)" : "—"
+        float supDistPct = not na(nearestSup) ? (nearestSup - close) / close * 100.0 : na
+        string resSign   = not na(resDistPct) and resDistPct >= 0 ? "+" : ""
+        string supSign   = not na(supDistPct) and supDistPct >= 0 ? "+" : ""
+        string resStr = not na(nearestRes) ? str.tostring(nearestRes, format.mintick) + " (" + resSign + str.tostring(resDistPct, "#.##") + "%)" : "—"
+        string supStr = not na(nearestSup) ? str.tostring(nearestSup, format.mintick) + " (" + supSign + str.tostring(supDistPct, "#.##") + "%)" : "—"
 
         table.cell(hud, 0, 0, "MTF S/R Zones", text_color = color.white, text_size = size.small, bgcolor = color.new(#2962FF, 30))
         table.cell(hud, 1, 0, str.tostring(drawn) + " Active", text_color = color.white, text_size = size.small, bgcolor = color.new(#2962FF, 30))
