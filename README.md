@@ -50,3 +50,9 @@ Maintained by **[Pineify](https://pineify.app)** — visual Pine Script builder 
 
 - Pine Script v6 templates: [Mozilla Public License 2.0 (MPL-2.0)](https://mozilla.org/MPL/2.0/) (standard TradingView open-source script license)
 - MQL5, MQL4, cTrader C#, NinjaScript 8 templates & repository tooling: [MIT License](./LICENSE)
+
+
+## Related Benchmark & Interactive Tools
+
+- **[Pine Script v6 AI Compile Benchmark (2026)](https://github.com/Pineify/pine-script-v6-ai-benchmark)**: 30-task, 120-run TradingView Pine v6 compiler benchmark dataset (all raw scripts, Draft #1 diffs, CSV/JSON) — [Read full benchmark report](https://pineify.app/resources/blog/best-ai-for-pine-script-an-in-depth-guide-to-the-top-tools).
+- **[TradingView Webhook JSON Generator & Validator](https://pineify.app/pine-script/guides/tradingview-webhook-alerts)**: Browser-local validator for TradingView alert placeholders, JSON syntax auto-fixes, and Pine Script v6 alert code.
