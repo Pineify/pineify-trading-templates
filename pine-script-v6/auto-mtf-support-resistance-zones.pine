@@ -252,66 +252,68 @@ f_drawSelectedSide(bool wantRes, float minGap) =>
                 candDist.push(math.abs(mid - close))
 
     int cSize = candIdx.size()
-    array<bool> used = array.new<bool>(cSize, false)
-    array<float> drawnMids = array.new<float>()
     int drawnSide = 0
     float nearestEdge = na
 
-    while drawnSide < maxZonesPerSide
-        int bestPos = -1
-        float bestDist = 1e20
-        for j = 0 to cSize - 1
-            if not used.get(j)
-                float d = candDist.get(j)
-                if d < bestDist
-                    bestDist := d
-                    bestPos := j
-        if bestPos == -1
-            break
-        used.set(bestPos, true)
+    if cSize > 0
+        array<bool> used = array.new<bool>(cSize, false)
+        array<float> drawnMids = array.new<float>()
 
-        Zone z = zones.get(candIdx.get(bestPos))
-        float mid = (z.top + z.bot) * 0.5
-        bool tooClose = false
-        int dCount = drawnMids.size()
-        if dCount > 0
-            for k = 0 to dCount - 1
-                if math.abs(mid - drawnMids.get(k)) < minGap
-                    tooClose := true
-                    break
-        if tooClose
-            continue
+        while drawnSide < maxZonesPerSide
+            int bestPos = -1
+            float bestDist = 1e20
+            for j = 0 to cSize - 1
+                if not used.get(j)
+                    float d = candDist.get(j)
+                    if d < bestDist
+                        bestDist := d
+                        bestPos := j
+            if bestPos == -1
+                break
+            used.set(bestPos, true)
 
-        drawnMids.push(mid)
-        int leftX = math.max(z.originBar, math.max(0, bar_index - 220))
-        int rightX = bar_index + extendBars
-        color fillC = wantRes ? resColor : supColor
-        color bordC = wantRes ? resBorder : supBorder
-        box b = box.new(leftX, z.top, rightX, z.bot, border_color = bordC, border_width = 1, bgcolor = fillC)
-        zoneBoxes.push(b)
+            Zone z = zones.get(candIdx.get(bestPos))
+            float mid = (z.top + z.bot) * 0.5
+            bool tooClose = false
+            int dCount = drawnMids.size()
+            if dCount > 0
+                for k = 0 to dCount - 1
+                    if math.abs(mid - drawnMids.get(k)) < minGap
+                        tooClose := true
+                        break
+            if tooClose
+                continue
 
-        if showLabels
-            string roleStr = wantRes ? (z.flipped ? "RES Flip" : "RES") : (z.flipped ? "SUP Flip" : "SUP")
-            string lblTxt = roleStr + " · " + z.tfTag + " (" + str.tostring(z.touches) + "x)"
-            label lb = label.new(
-                 rightX,
-                 mid,
-                 text = lblTxt,
-                 style = label.style_label_right,
-                 color = color.new(bordC, 72),
-                 textcolor = color.white,
-                 size = size.tiny
-             )
-            zoneLbls.push(lb)
+            drawnMids.push(mid)
+            int leftX = math.max(z.originBar, math.max(0, bar_index - 220))
+            int rightX = bar_index + extendBars
+            color fillC = wantRes ? resColor : supColor
+            color bordC = wantRes ? resBorder : supBorder
+            box b = box.new(leftX, z.top, rightX, z.bot, border_color = bordC, border_width = 1, bgcolor = fillC)
+            zoneBoxes.push(b)
 
-        float edge = wantRes ? z.bot : z.top
-        if na(nearestEdge)
-            nearestEdge := edge
-        else if wantRes and edge < nearestEdge
-            nearestEdge := edge
-        else if not wantRes and edge > nearestEdge
-            nearestEdge := edge
-        drawnSide += 1
+            if showLabels
+                string roleStr = wantRes ? (z.flipped ? "RES Flip" : "RES") : (z.flipped ? "SUP Flip" : "SUP")
+                string lblTxt = roleStr + " · " + z.tfTag + " (" + str.tostring(z.touches) + "x)"
+                label lb = label.new(
+                     rightX,
+                     mid,
+                     text = lblTxt,
+                     style = label.style_label_right,
+                     color = color.new(bordC, 72),
+                     textcolor = color.white,
+                     size = size.tiny
+                 )
+                zoneLbls.push(lb)
+
+            float edge = wantRes ? z.bot : z.top
+            if na(nearestEdge)
+                nearestEdge := edge
+            else if wantRes and edge < nearestEdge
+                nearestEdge := edge
+            else if not wantRes and edge > nearestEdge
+                nearestEdge := edge
+            drawnSide += 1
 
     [drawnSide, nearestEdge]
 
@@ -345,8 +347,8 @@ if barstate.islast
     pwlLbl := b4
 
     if showHud
-        float resDistPct = not na(nearestRes) ? (nearestRes - close) / close * 100.0 : na
-        float supDistPct = not na(nearestSup) ? (nearestSup - close) / close * 100.0 : na
+        float resDistPct = not na(nearestRes) and close != 0 ? (nearestRes - close) / close * 100.0 : na
+        float supDistPct = not na(nearestSup) and close != 0 ? (nearestSup - close) / close * 100.0 : na
         string resSign   = not na(resDistPct) and resDistPct >= 0 ? "+" : ""
         string supSign   = not na(supDistPct) and supDistPct >= 0 ? "+" : ""
         string resStr = not na(nearestRes) ? str.tostring(nearestRes, format.mintick) + " (" + resSign + str.tostring(resDistPct, "#.##") + "%)" : "—"
