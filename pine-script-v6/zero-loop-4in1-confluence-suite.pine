@@ -1,0 +1,167 @@
+// This Pine Script® code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
+// © Pineify
+
+//@version=6
+indicator(
+     title = "Zero-Loop 4-in-1 Confluence Suite [Pineify]",
+     shorttitle = "4-in-1 Confluence [Pineify]",
+     overlay = true,
+     max_labels_count = 100
+ )
+
+// =============================================================================
+// 1. INPUTS
+// =============================================================================
+const string G_EMA   = "1. Trend Ribbon (Dual EMA)"
+const string G_BB    = "2. Volatility Channel (Bollinger + Squeeze)"
+const string G_ATR   = "3. ATR Trailing Structure (Supertrend)"
+const string G_MOM   = "4. Momentum & Confluence Signals"
+const string G_HUD   = "5. Status HUD Table"
+
+showEma      = input.bool(true, "Show EMA Ribbon", group = G_EMA)
+emaFastLen   = input.int(21, "Fast EMA Length", minval = 2, maxval = 200, group = G_EMA)
+emaSlowLen   = input.int(55, "Slow EMA Length", minval = 5, maxval = 500, group = G_EMA)
+showEmaFill  = input.bool(true, "Fill EMA Ribbon Cloud", group = G_EMA)
+
+showBb       = input.bool(true, "Show Bollinger Bands", group = G_BB)
+bbLen        = input.int(20, "BB / KC Length", minval = 5, maxval = 200, group = G_BB)
+bbMult       = input.float(2.0, "BB StdDev Multiplier", minval = 0.5, maxval = 5.0, step = 0.1, group = G_BB)
+kcMult       = input.float(1.5, "Squeeze Keltner Multiplier", minval = 0.5, maxval = 5.0, step = 0.1, group = G_BB)
+
+showSt       = input.bool(true, "Show ATR Trailing Line", group = G_ATR)
+stAtrLen     = input.int(10, "ATR Period", minval = 2, maxval = 100, group = G_ATR)
+stFactor     = input.float(3.0, "ATR Multiplier", minval = 0.5, maxval = 10.0, step = 0.1, group = G_ATR)
+
+showSignals  = input.bool(true, "Show Confluence Signal Markers", group = G_MOM)
+rsiLen       = input.int(14, "RSI Length", minval = 2, maxval = 100, group = G_MOM)
+rsiBullLvl   = input.int(52, "RSI Bull Threshold", minval = 40, maxval = 75, group = G_MOM)
+rsiBearLvl   = input.int(48, "RSI Bear Threshold", minval = 25, maxval = 60, group = G_MOM)
+volLen       = input.int(20, "Volume SMA Length", minval = 5, maxval = 200, group = G_MOM)
+volMult      = input.float(1.0, "Relative Volume Threshold", minval = 0.2, maxval = 5.0, step = 0.1, group = G_MOM)
+minScore     = input.int(3, "Minimum Confluence Score (1-4)", minval = 1, maxval = 4, group = G_MOM)
+confirmClose = input.bool(true, "Trigger Signals on Confirmed Bar Close Only", group = G_MOM)
+
+showHud      = input.bool(true, "Show Compact HUD Table", group = G_HUD)
+hudPosInput  = input.string("Top Right", "HUD Corner", options = ["Top Right", "Bottom Right", "Top Left", "Bottom Left"], group = G_HUD)
+
+// =============================================================================
+// 2. O(1) GLOBAL SERIES CALCULATIONS (ZERO LOOPS, ZERO SHORT-CIRCUITING)
+// =============================================================================
+// Module 1: Dual EMA Trend Ribbon
+float emaFast = ta.ema(close, emaFastLen)
+float emaSlow = ta.ema(close, emaSlowLen)
+bool  emaBull = emaFast > emaSlow and close > emaSlow
+bool  emaBear = emaFast < emaSlow and close < emaSlow
+bool  ribbonFlipBull = ta.crossover(emaFast, emaSlow)
+bool  ribbonFlipBear = ta.crossunder(emaFast, emaSlow)
+
+// Module 2: Bollinger Bands + Keltner Volatility Squeeze State
+[bbMid, bbUpper, bbLower] = ta.bb(close, bbLen, bbMult)
+float atrBb   = ta.atr(bbLen)
+float kcUpper = bbMid + atrBb * kcMult
+float kcLower = bbMid - atrBb * kcMult
+bool  inSqueeze = bbUpper < kcUpper and bbLower > kcLower
+bool  squeezeRelease = bar_index > 0 and not inSqueeze and inSqueeze[1]
+
+// Module 3: ATR Trailing Structure (Built-in Supertrend, O(1))
+[stValue, stDir] = ta.supertrend(stFactor, stAtrLen)
+bool  stBull = stDir < 0
+bool  stBear = stDir > 0
+bool  stFlipBull = bar_index > 0 and stBull and not stBull[1]
+bool  stFlipBear = bar_index > 0 and stBear and not stBear[1]
+
+// Module 4: Momentum (RSI) + Relative Volume Participation
+float rsiVal   = ta.rsi(close, rsiLen)
+float volSma   = ta.sma(volume, volLen)
+bool  hasVol   = not na(volume) and not na(volSma) and volSma > 0
+float relVol   = hasVol ? volume / volSma : 1.0
+bool  volPass  = not hasVol or relVol >= volMult
+bool  momBull  = rsiVal >= rsiBullLvl
+bool  momBear  = rsiVal <= rsiBearLvl
+
+// Confluence Scoring (0 to 4 across independent trend, structure, momentum, and expansion/volume)
+int bullScore = (emaBull ? 1 : 0) + (stBull ? 1 : 0) + (momBull ? 1 : 0) + (volPass and close > bbMid ? 1 : 0)
+int bearScore = (emaBear ? 1 : 0) + (stBear ? 1 : 0) + (momBear ? 1 : 0) + (volPass and close < bbMid ? 1 : 0)
+
+bool barReady = confirmClose ? barstate.isconfirmed : true
+bool bullState = bullScore >= minScore
+bool bearState = bearScore >= minScore
+
+// Fire signal only on fresh entry into target confluence state (prevents repetitive clutter)
+bool bullSignal = bar_index > 0 and barReady and bullState and not bullState[1]
+bool bearSignal = bar_index > 0 and barReady and bearState and not bearState[1]
+
+// =============================================================================
+// 3. PLOTTING (11 / 64 PLOT OUTPUTS, 0 MANUAL DRAWING SLOTS)
+// =============================================================================
+color cBull = color.rgb(16, 185, 129)
+color cBear = color.rgb(244, 63, 94)
+color cNeut = color.rgb(148, 163, 184)
+
+pFast = plot(showEma ? emaFast : na, title = "Fast EMA", color = color.new(color.rgb(59, 130, 246), 10), linewidth = 2)
+pSlow = plot(showEma ? emaSlow : na, title = "Slow EMA", color = color.new(color.rgb(245, 158, 11), 10), linewidth = 2)
+fill(pFast, pSlow, color = showEma and showEmaFill ? (emaFast >= emaSlow ? color.new(cBull, 86) : color.new(cBear, 86)) : na, title = "EMA Ribbon Cloud")
+
+pBbUp  = plot(showBb ? bbUpper : na, title = "BB Upper", color = color.new(color.rgb(45, 212, 191), 45), linewidth = 1)
+pBbMid = plot(showBb ? bbMid : na, title = "BB Basis", color = color.new(cNeut, 60), linewidth = 1, style = plot.style_line)
+pBbDn  = plot(showBb ? bbLower : na, title = "BB Lower", color = color.new(color.rgb(45, 212, 191), 45), linewidth = 1)
+fill(pBbUp, pBbDn, color = showBb ? (inSqueeze ? color.new(color.rgb(251, 191, 36), 88) : color.new(color.rgb(45, 212, 191), 94)) : na, title = "BB Squeeze / Channel Fill")
+
+plot(showSt and stBull ? stValue : na, title = "ATR Trailing Support", color = cBull, linewidth = 2, style = plot.style_linebr)
+plot(showSt and stBear ? stValue : na, title = "ATR Trailing Resistance", color = cBear, linewidth = 2, style = plot.style_linebr)
+
+plotshape(showSignals and bullSignal, title = "Bullish Confluence", text = "BULL", style = shape.triangleup, location = location.belowbar, color = cBull, textcolor = color.white, size = size.small)
+plotshape(showSignals and bearSignal, title = "Bearish Confluence", text = "BEAR", style = shape.triangledown, location = location.abovebar, color = cBear, textcolor = color.white, size = size.small)
+
+// =============================================================================
+// 4. COMPACT STATUS HUD (RENDERED ONLY ON barstate.islast FOR 0.5s SAFETY)
+// =============================================================================
+f_resolvePos(string p) =>
+    switch p
+        "Top Left"     => position.top_left
+        "Bottom Left"  => position.bottom_left
+        "Bottom Right" => position.bottom_right
+        => position.top_right
+
+var table hud = table.new(f_resolvePos(hudPosInput), 2, 6, bgcolor = color.new(color.rgb(15, 23, 42), 14), border_color = color.new(color.rgb(51, 65, 85), 35), border_width = 1, frame_color = color.new(color.rgb(71, 85, 105), 35), frame_width = 1)
+
+if showHud and barstate.islast
+    color bgHead = color.new(color.rgb(30, 41, 59), 10)
+    color txtSub = color.rgb(203, 213, 225)
+    string biasText  = bullScore > bearScore ? "Bullish (" + str.tostring(bullScore) + "/4)" : bearScore > bullScore ? "Bearish (" + str.tostring(bearScore) + "/4)" : "Neutral (" + str.tostring(bullScore) + "/4)"
+    color  biasColor = bullScore >= minScore ? cBull : bearScore >= minScore ? cBear : cNeut
+    string trendText = emaBull ? "Bullish" : emaBear ? "Bearish" : "Mixed"
+    color  trendCol  = emaBull ? cBull : emaBear ? cBear : cNeut
+    string volState  = inSqueeze ? "Squeeze" : "Normal"
+    color  volCol    = inSqueeze ? color.rgb(251, 191, 36) : cNeut
+    string stText    = stBull ? "Support" : "Resistance"
+    color  stCol     = stBull ? cBull : cBear
+
+    table.cell(hud, 0, 0, "4-in-1 Confluence", text_color = color.white, bgcolor = bgHead, text_size = size.small, text_halign = text.align_left)
+    table.cell(hud, 1, 0, biasText, text_color = biasColor, bgcolor = bgHead, text_size = size.small, text_halign = text.align_right)
+
+    table.cell(hud, 0, 1, "EMA Ribbon", text_color = txtSub, text_size = size.small, text_halign = text.align_left)
+    table.cell(hud, 1, 1, trendText, text_color = trendCol, text_size = size.small, text_halign = text.align_right)
+
+    table.cell(hud, 0, 2, "ATR Trail", text_color = txtSub, text_size = size.small, text_halign = text.align_left)
+    table.cell(hud, 1, 2, stText + " (" + str.tostring(stValue, format.mintick) + ")", text_color = stCol, text_size = size.small, text_halign = text.align_right)
+
+    table.cell(hud, 0, 3, "BB Volatility", text_color = txtSub, text_size = size.small, text_halign = text.align_left)
+    table.cell(hud, 1, 3, volState, text_color = volCol, text_size = size.small, text_halign = text.align_right)
+
+    table.cell(hud, 0, 4, "RSI (" + str.tostring(rsiLen) + ")", text_color = txtSub, text_size = size.small, text_halign = text.align_left)
+    table.cell(hud, 1, 4, str.tostring(rsiVal, "#.1"), text_color = momBull ? cBull : momBear ? cBear : cNeut, text_size = size.small, text_halign = text.align_right)
+
+    table.cell(hud, 0, 5, "Rel Volume", text_color = txtSub, text_size = size.small, text_halign = text.align_left)
+    table.cell(hud, 1, 5, hasVol ? str.tostring(relVol, "#.2") + "x" : "N/A", text_color = volPass ? color.white : cNeut, text_size = size.small, text_halign = text.align_right)
+else if not showHud and barstate.islast
+    table.clear(hud, 0, 0, 1, 5)
+
+// =============================================================================
+// 5. BUILT-IN ALERTS
+// =============================================================================
+alertcondition(bullSignal, title = "Bullish Confluence Signal", message = "{{ticker}} ({{interval}}): Bullish 4-in-1 Confluence triggered at {{close}}")
+alertcondition(bearSignal, title = "Bearish Confluence Signal", message = "{{ticker}} ({{interval}}): Bearish 4-in-1 Confluence triggered at {{close}}")
+alertcondition(squeezeRelease, title = "BB Squeeze Release", message = "{{ticker}} ({{interval}}): Bollinger / Keltner volatility squeeze released at {{close}}")
+alertcondition(stFlipBull or stFlipBear, title = "ATR Trailing Flip", message = "{{ticker}} ({{interval}}): ATR trailing structure flipped direction at {{close}}")
+alertcondition(ribbonFlipBull or ribbonFlipBear, title = "EMA Ribbon Cross", message = "{{ticker}} ({{interval}}): Dual EMA ribbon crossed at {{close}}")
