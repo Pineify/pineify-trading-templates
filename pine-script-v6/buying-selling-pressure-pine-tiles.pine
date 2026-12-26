@@ -1,0 +1,155 @@
+// This Pine Script® code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
+// © Pineify
+
+//@version=6
+indicator("Buying & Selling Pressure Dashboard (Pine Tiles) [Pineify]", shorttitle="BSP Pine Tiles [Pineify]", overlay=true)
+
+// === Inputs ===
+grpCalc = "Pressure Calculation"
+useVolumeWeight = input.bool(true, "Volume-Weighted Pressure", group=grpCalc, tooltip="Weights each bar's buying/selling range ratio by bar volume. Disable for pure price-action range pressure on symbols without reliable volume.")
+w1 = input.int(10, "Short Window (Bars)", minval=3, maxval=200, group=grpCalc)
+w2 = input.int(20, "Medium Window (Bars)", minval=5, maxval=300, group=grpCalc)
+w3 = input.int(50, "Swing Window (Bars)", minval=10, maxval=500, group=grpCalc)
+w4 = input.int(100, "Trend Window (Bars)", minval=20, maxval=1000, group=grpCalc)
+chartBars = input.int(120, "Pine Tile Chart Lookback (Bars)", minval=30, maxval=400, group=grpCalc)
+
+grpDisp = "Display & Alerts"
+showChartTint = input.bool(false, "Subtle Chart Background Regime Tint", group=grpDisp)
+bullThreshold = input.float(58.0, "Bullish Buy Pressure % Threshold", minval=51.0, maxval=85.0, step=0.5, group=grpDisp)
+bearThreshold = input.float(42.0, "Bearish Buy Pressure % Threshold", minval=15.0, maxval=49.0, step=0.5, group=grpDisp)
+
+// === Core Buying / Selling Pressure Logic (Global Scope, O(1) per Bar) ===
+float barRange = high - low
+float rawBuyFrac = barRange > 0.0 ? (close - low) / barRange : 0.5
+float buyFrac = math.max(0.0, math.min(1.0, rawBuyFrac))
+float sellFrac = 1.0 - buyFrac
+
+float weight = useVolumeWeight and not na(volume) and volume > 0 ? volume : 1.0
+float buyPressure = buyFrac * weight
+float sellPressure = sellFrac * weight
+float netBarPressure = buyPressure - sellPressure
+
+// Rolling O(1) sums across four lookback windows
+float sumBuy1 = math.sum(buyPressure, w1)
+float sumSell1 = math.sum(sellPressure, w1)
+float sumBuy2 = math.sum(buyPressure, w2)
+float sumSell2 = math.sum(sellPressure, w2)
+float sumBuy3 = math.sum(buyPressure, w3)
+float sumSell3 = math.sum(sellPressure, w3)
+float sumBuy4 = math.sum(buyPressure, w4)
+float sumSell4 = math.sum(sellPressure, w4)
+
+f_buyPct(float b, float s) =>
+    float tot = b + s
+    tot > 0.0 ? (b / tot) * 100.0 : 50.0
+
+float buyPct1 = f_buyPct(sumBuy1, sumSell1)
+float buyPct2 = f_buyPct(sumBuy2, sumSell2)
+float buyPct3 = f_buyPct(sumBuy3, sumSell3)
+float buyPct4 = f_buyPct(sumBuy4, sumSell4)
+
+float net1 = sumBuy1 - sumSell1
+float net2 = sumBuy2 - sumSell2
+float net3 = sumBuy3 - sumSell3
+float net4 = sumBuy4 - sumSell4
+
+// Normalized Net Pressure Z-Score on Medium Window
+float netMean = ta.sma(netBarPressure, w2)
+float netStd = ta.stdev(netBarPressure, w2)
+float pressureZ = netStd > 0.0 ? (netBarPressure - netMean) / netStd : 0.0
+
+// Rolling cumulative net pressure + EMA baseline for the dedicated Pine Tile chart
+var float cumNetPressure = 0.0
+cumNetPressure += netBarPressure
+float cumNetEma = ta.ema(cumNetPressure, w1)
+
+// Confirmed closed-bar regime signals (no intrabar repaint on alerts)
+bool bullShift = ta.crossover(buyPct2[1], bullThreshold)
+bool bearShift = ta.crossunder(buyPct2[1], bearThreshold)
+
+alertcondition(bullShift, title="Bullish Buying Pressure Regime", message="Buying pressure ({{ticker}} {{interval}}) crossed above bullish threshold on closed bar.")
+alertcondition(bearShift, title="Bearish Selling Pressure Regime", message="Buying pressure ({{ticker}} {{interval}}) crossed below bearish threshold on closed bar.")
+
+// Optional subtle chart background tint (main chart stays clean by default)
+color bgTint = showChartTint ? (buyPct2 >= bullThreshold ? color.new(color.teal, 93) : buyPct2 <= bearThreshold ? color.new(color.red, 93) : na) : na
+bgcolor(bgTint)
+
+// === Pine Tiles: Tile 1 (Sortable Multi-Window Pressure Breakdown Table) ===
+hWin    = tile.table.header_cell("Window", sortable = true)
+hBuy    = tile.table.header_cell("Buy %", format = tile.format.percent, sortable = true)
+hSell   = tile.table.header_cell("Sell %", format = tile.format.percent, sortable = true)
+hNet    = tile.table.header_cell("Net Delta", format = tile.format.volume, sortable = true)
+hRegime = tile.table.header_cell("Regime", sortable = true)
+
+tile.table pressureTable = tile.table(
+     title = "Buying & Selling Pressure Breakdown",
+     description = "Range-weighted buying vs selling pressure across four rolling lookback windows.",
+     grid = true,
+     headers = [hWin, hBuy, hSell, hNet, hRegime]
+ )
+
+// === Pine Tiles: Tile 2 (Dedicated Cumulative Net Pressure Curve Chart) ===
+tile.chart pressureChart = tile.chart(
+     title = "Cumulative Net Pressure Curve",
+     description = "Rolling cumulative net buying minus selling pressure with fast EMA baseline.",
+     x_format = tile.format.date,
+     y_format = tile.format.volume
+ )
+var tile.chart.plot plotCum = pressureChart.plot("Cumulative Net Pressure", color = color.teal, linewidth = 2, style = plot.style_area, histbase = 0)
+var tile.chart.plot plotEma = pressureChart.plot("Fast EMA Baseline", color = color.orange, linewidth = 2)
+
+f_regimeText(float pct) =>
+    pct >= bullThreshold ? "Bullish Control" : pct <= bearThreshold ? "Bearish Control" : "Balanced"
+
+f_regimeColor(float pct) =>
+    pct >= bullThreshold ? color.new(color.teal, 80) : pct <= bearThreshold ? color.new(color.red, 80) : color.new(color.gray, 85)
+
+var float chartBase = na
+
+// Populate both Pine Tiles once on the latest bar (zero historical redraw overhead)
+if barstate.islast
+    // 1. Update Sortable Pine Tile Table (column, row, value)
+    pressureTable.cell(0, 0, str.tostring(w1) + " Bars")
+    pressureTable.cell(1, 0, buyPct1)
+    pressureTable.cell(2, 0, 100.0 - buyPct1)
+    pressureTable.cell(3, 0, net1)
+    pressureTable.cell(4, 0, f_regimeText(buyPct1), bgcolor = f_regimeColor(buyPct1))
+
+    pressureTable.cell(0, 1, str.tostring(w2) + " Bars")
+    pressureTable.cell(1, 1, buyPct2)
+    pressureTable.cell(2, 1, 100.0 - buyPct2)
+    pressureTable.cell(3, 1, net2)
+    pressureTable.cell(4, 1, f_regimeText(buyPct2), bgcolor = f_regimeColor(buyPct2))
+
+    pressureTable.cell(0, 2, str.tostring(w3) + " Bars")
+    pressureTable.cell(1, 2, buyPct3)
+    pressureTable.cell(2, 2, 100.0 - buyPct3)
+    pressureTable.cell(3, 2, net3)
+    pressureTable.cell(4, 2, f_regimeText(buyPct3), bgcolor = f_regimeColor(buyPct3))
+
+    pressureTable.cell(0, 3, str.tostring(w4) + " Bars")
+    pressureTable.cell(1, 3, buyPct4)
+    pressureTable.cell(2, 3, 100.0 - buyPct4)
+    pressureTable.cell(3, 3, net4)
+    pressureTable.cell(4, 3, f_regimeText(buyPct4), bgcolor = f_regimeColor(buyPct4))
+
+    pressureTable.cell(0, 4, "Current Bar")
+    pressureTable.cell(1, 4, buyFrac * 100.0)
+    pressureTable.cell(2, 4, sellFrac * 100.0)
+    pressureTable.cell(3, 4, netBarPressure)
+    pressureTable.cell(4, 4, pressureZ >= 1.5 ? "Buy Surge (" + str.tostring(pressureZ, "#.##") + "s)" : pressureZ <= -1.5 ? "Sell Surge (" + str.tostring(pressureZ, "#.##") + "s)" : "Normal (" + str.tostring(pressureZ, "#.##") + "s)")
+
+    // 2. Populate Independent Pine Tile Chart over recent lookback (without wiping plots via clear())
+    int pts = math.min(chartBars, bar_index)
+    if pts > 1
+        if tile.chart.length(pressureChart) == 0
+            chartBase := cumNetPressure[pts]
+            for i = 0 to pts - 1
+                int off = pts - 1 - i
+                pressureChart.push_x(time[off])
+                plotCum.set_y(i, cumNetPressure[off] - chartBase)
+                plotEma.set_y(i, cumNetEma[off] - chartBase)
+        else
+            int lastIdx = tile.chart.length(pressureChart) - 1
+            plotCum.set_y(lastIdx, cumNetPressure - nz(chartBase))
+            plotEma.set_y(lastIdx, cumNetEma - nz(chartBase))
