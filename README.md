@@ -21,6 +21,10 @@ Maintained by **[Pineify](https://pineify.app)** — visual Pine Script builder 
 | **MQL4 (MT4)** | [`mql4/EmaAtrTrendEA.mq4`](./mql4/EmaAtrTrendEA.mq4) | Expert Advisor | `#property strict` MT4 EA with bar-close EMA crossover, ATR SL/TP, and risk-normalized lots | Pass (MetaEditor 4) |
 | **cTrader C#** | [`ctrader-csharp/EmaAtrTrendBot.cs`](./ctrader-csharp/EmaAtrTrendBot.cs) | cBot | `OnBar()` confirmed-bar EMA crossover with ATR pip stops/targets and normalized volume sizing | Pass (cTrader C#) |
 | **NinjaScript 8** | [`ninjascript-8/DualTimeframeEmaStrategy.cs`](./ninjascript-8/DualTimeframeEmaStrategy.cs) | Strategy | Multi-series `State.Configure` (`AddDataSeries` 15m) with `BarsInProgress` routing and ATR tick brackets | Pass (NinjaScript 8) |
+| **thinkScript (TOS)** | [`thinkscript/FairValueGapStudy.ts`](./thinkscript/FairValueGapStudy.ts) | Chart Study | 3-bar Fair Value Gap (FVG) upper study with ATR min-gap filter, `rec` unmitigated zone persistence, `AddCloud`, and alerts | Native TOS Editor (no CLI compiler) |
+| **thinkScript (TOS)** | [`thinkscript/ProbabilityEnvelopeStudy.ts`](./thinkscript/ProbabilityEnvelopeStudy.ts) | Chart Study | Volatility-scaled +/-1 sigma (68%) & +/-2 sigma (95%) probability envelope with `imp_volatility()` + realized-vol fallback | Native TOS Editor (no CLI compiler) |
+| **thinkScript (TOS)** | [`thinkscript/FvgPullbackStockHackerScan.ts`](./thinkscript/FvgPullbackStockHackerScan.ts) | Stock Hacker Scan | Strictly 1-plot boolean Stock Hacker FVG + RVOL scan with zero secondary aggregation | Native TOS Editor (no CLI compiler) |
+| **thinkScript (TOS)** | [`thinkscript/MomentumFvgWatchlistColumn.ts`](./thinkscript/MomentumFvgWatchlistColumn.ts) | Watchlist Column | Sortable custom Watchlist column (`AddLabel` + `AssignBackgroundColor`) for EMA trend, RVOL, and active FVG state | Native TOS Editor (no CLI compiler) |
 
 ## Quick Start
 
@@ -62,3 +66,8 @@ Maintained by **[Pineify](https://pineify.app)** — visual Pine Script builder 
 - **[TradingView Backtest CSV Analyzer](https://pineify.app/backtest-report/analyze-tradingview-csv)**: 100% browser-local analyzer for TradingView `List of Trades` CSV/XLSX exports (losing streaks, Ulcer Index, VaR95/CVaR95, Skewness, weekday/monthly heatmaps) — [Watch 4-min overfitting audit walkthrough (YouTube)](https://youtu.be/2d4EYltadCY).
 - **[TradingView Plan Limits & Indicator Calculator (2026)](https://pineify.app/visual-pine-editor/tradingview-indicator-limits)**: Interactive calculator and limits matrix covering Basic through Ultimate plan caps (indicator slots, 30 manual drawings, 64 plot outputs, 500 ms runtime).
 - **[TradingView Webhook JSON Generator & Validator](https://pineify.app/pine-script/guides/tradingview-webhook-alerts)**: Browser-local validator for TradingView alert placeholders, JSON syntax auto-fixes, and Pine Script v6 alert code.
+
+### thinkorswim (thinkScript)
+1. For chart studies (`FairValueGapStudy.ts`, `ProbabilityEnvelopeStudy.ts`), open **Charts -> Studies -> Edit Studies -> Studies tab -> Create**, paste the source, and click **OK**.
+2. For `FvgPullbackStockHackerScan.ts`, open **Scan -> Stock Hacker -> Add filter -> Study -> Custom -> thinkScript Editor** (strictly 1 plot, choose timeframe in dropdown).
+3. For `MomentumFvgWatchlistColumn.ts`, open **Watchlist -> Customize -> Custom Quotes -> thinkScript Editor**.
